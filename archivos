@@ -1,0 +1,80 @@
+import streamlit as st
+import yfinance as yf
+import pandas as pd
+import plotly.graph_objects as go
+import feedparser
+import nltk
+from nltk.sentiment import SentimentIntensityAnalyzer
+nltk.download('vader_lexicon')
+
+# Título
+st.title("📈 IA de Análisis de Bolsa")
+st.write("Analiza precios, noticias y sentimiento de mercado.")
+
+# Entrada de ticker
+ticker = st.text_input("Escribe el símbolo bursátil (ej: AAPL, MSFT, TSLA):", "AAPL")
+
+# Descargar datos de Yahoo Finance
+data = yf.download(ticker, period="6mo", interval="1d")
+
+if not data.empty:
+    # Mostrar gráfica de precios
+    fig = go.Figure(data=[go.Candlestick(
+        x=data.index,
+        open=data['Open'],
+        high=data['High'],
+        low=data['Low'],
+        close=data['Close']
+    )])
+    fig.update_layout(title=f"Gráfico de {ticker}", xaxis_rangeslider_visible=False)
+    st.plotly_chart(fig)
+
+    # Calcular media móvil
+    data["MA20"] = data["Close"].rolling(20).mean()
+    last_price = data["Close"].iloc[-1]
+    last_ma20 = data["MA20"].iloc[-1]
+
+    # Señal técnica simple
+    if last_price > last_ma20:
+        signal = "📈 Alcista"
+    elif last_price < last_ma20:
+        signal = "📉 Bajista"
+    else:
+        signal = "➖ Neutral"
+
+    st.subheader("Señal Técnica")
+    st.write(signal)
+
+    # Análisis de noticias
+    st.subheader("Noticias Recientes")
+    rss_url = f"https://news.google.com/rss/search?q={ticker}+stock&hl=en-US&gl=US&ceid=US:en"
+    feed = feedparser.parse(rss_url)
+
+    sia = SentimentIntensityAnalyzer()
+    sentiments = []
+
+    for entry in feed.entries[:5]:
+        title = entry.title
+        score = sia.polarity_scores(title)
+        sentiments.append(score["compound"])
+        st.write(f"📰 {title}")
+        st.write(f"Sentimiento: {score}")
+
+    if sentiments:
+        avg_sentiment = sum(sentiments) / len(sentiments)
+        if avg_sentiment > 0.05:
+            st.success("El sentimiento general es positivo ✅")
+        elif avg_sentiment < -0.05:
+            st.error("El sentimiento general es negativo ❌")
+        else:
+            st.info("El sentimiento es neutral 🟡")
+else:
+    st.error("No se encontraron datos para este ticker.")
+
+streamlit==1.36.0
+yfinance==0.2.40
+pandas==2.2.2
+numpy==1.26.4
+plotly==5.22.0
+feedparser==6.0.11
+nltk==3.8.1
